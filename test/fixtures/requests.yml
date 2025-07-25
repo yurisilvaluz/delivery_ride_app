@@ -1,0 +1,19 @@
+# Read about fixtures at https://api.rubyonrails.org/classes/ActiveRecord/FixtureSet.html
+
+one:
+  user_id: 1
+  start_address: MyString
+  destination_address: MyString
+  item_description: MyText
+  request_time: 2025-07-24 21:36:52
+  estimated_value: 9.99
+  request_type: MyString
+
+two:
+  user_id: 1
+  start_address: MyString
+  destination_address: MyString
+  item_description: MyText
+  request_time: 2025-07-24 21:36:52
+  estimated_value: 9.99
+  request_type: MyString

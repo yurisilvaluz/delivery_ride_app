@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>Gerenciamento de Pedidos/Corridas</title>
+  <%= csrf_meta_tags %>
+  <%= csp_meta_tag %>
+  <style>
+    body { font-family: Arial, sans-serif; margin: 20px; background-color: #f4f4f4; color: #333; }
+    h1, h2 { color: #0056b3; }
+    hr { border: 0; height: 1px; background-color: #ccc; margin: 20px 0; }
+    form div { margin-bottom: 10px; }
+    label { display: block; margin-bottom: 5px; font-weight: bold; }
+    input[type="number"], input[type="text"], textarea, select {
+      width: 100%;
+      padding: 8px;
+      border: 1px solid #ddd;
+      border-radius: 4px;
+      box-sizing: border-box; /* Garante que padding não adicione ao width total */
+    }
+    button {
+      background-color: #007bff;
+      color: white;
+      padding: 10px 15px;
+      border: none;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 16px;
+    }
+    button:hover {
+      background-color: #0056b3;
+    }
+    .message {
+      margin-top: 10px;
+      padding: 10px;
+      border-radius: 4px;
+    }
+    .success { background-color: #d4edda; color: #155724; border: 1px solid #c3e6cb; }
+    .error { background-color: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; }
+    #requestsList ul { list-style: none; padding: 0; }
+    #requestsList li {
+      background-color: #fff;
+      margin-bottom: 10px;
+      padding: 15px;
+      border-radius: 5px;
+      box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+    }
+    #requestsList li strong { color: #007bff; }
+  </style>
+</head>
+<body>
+
+  <h1>Gerenciamento de Pedidos/Corridas</h1>
+
+  <hr/>
+
+  <h2>Criar Nova Solicitação</h2>
+  <form id="createRequestForm">
+    <div>
+      <label for="userId">Identificador do Usuário:</label>
+      <input type="number" id="userId" name="user_id" required min="1">
+    </div>
+    <div>
+      <label for="requestType">Tipo de Solicitação:</label>
+      <select id="requestType" name="request_type" required>
+        <option value="">Selecione...</option>
+        <option value="delivery">Entrega (iFood)</option>
+        <option value="ride">Corrida (Uber)</option>
+      </select>
+    </div>
+    <div>
+      <label for="startAddress">Endereço de Coleta/Partida:</label>
+      <input type="text" id="startAddress" name="start_address" required>
+    </div>
+    <div>
+      <label for="destinationAddress">Endereço de Entrega/Destino:</label>
+      <input type="text" id="destinationAddress" name="destination_address" required>
+    </div>
+    <div id="itemDescriptionField" style="display: none;">
+      <label for="itemDescription">Descrição dos Itens (apenas para Entrega):</label>
+      <textarea id="itemDescription" name="item_description" rows="3"></textarea>
+    </div>
+    <div>
+      <label for="estimatedValue">Valor Estimado:</label>
+      <input type="number" step="0.01" id="estimatedValue" name="estimated_value" required min="0.01">
+    </div>
+    <button type="submit">Criar Solicitação</button>
+    <div id="createRequestMessage" class="message"></div>
+  </form>
+
+  <hr/>
+
+  <h2>Consultar Solicitações por Usuário</h2>
+  <div>
+    <label for="queryUserId">Identificador do Usuário:</label>
+    <input type="number" id="queryUserId" name="query_user_id" min="1">
+    <button id="searchRequestsBtn">Consultar</button>
+    <div id="queryRequestMessage" class="message"></div>
+  </div>
+
+  <div id="requestsList">
+    <h3>Resultados da Consulta:</h3>
+    <ul id="requestsUl">
+      </ul>
+    <p id="noRequestsFound" style="display: none;">Nenhuma solicitação encontrada para este usuário.</p>
+  </div>
+
+  <script>
+    // Seleção de elementos do DOM
+    const createRequestForm = document.getElementById('createRequestForm');
+    const requestTypeSelect = document.getElementById('requestType');
+    const itemDescriptionField = document.getElementById('itemDescriptionField');
+    const itemDescriptionInput = document.getElementById('itemDescription');
+    const createRequestMessage = document.getElementById('createRequestMessage');
+    const queryUserIdInput = document.getElementById('queryUserId');
+    const searchRequestsBtn = document.getElementById('searchRequestsBtn');
+    const requestsUl = document.getElementById('requestsUl');
+    const noRequestsFoundParagraph = document.getElementById('noRequestsFound');
+    const queryRequestMessage = document.getElementById('queryRequestMessage');
+
+    // Função para limpar e estilizar mensagens de feedback
+    function showMessage(element, message, type) {
+      element.textContent = message;
+      element.className = `message ${type}`;
+      element.style.display = 'block';
+    }
+
+    function clearMessage(element) {
+      element.textContent = '';
+      element.className = 'message';
+      element.style.display = 'none';
+    }
+
+    // Exibir/ocultar campo de descrição de itens com base no tipo de solicitação
+    requestTypeSelect.addEventListener('change', () => {
+      if (requestTypeSelect.value === 'delivery') {
+        itemDescriptionField.style.display = 'block';
+        itemDescriptionInput.setAttribute('required', 'true');
+      } else {
+        itemDescriptionField.style.display = 'none';
+        itemDescriptionInput.removeAttribute('required');
+        itemDescriptionInput.value = ''; // Limpa o campo se não for entrega
+      }
+    });
+
+    // Envio do formulário de criação de solicitação
+    createRequestForm.addEventListener('submit', async (event) => {
+      event.preventDefault(); // Impede o envio padrão do formulário
+      clearMessage(createRequestMessage); // Limpa mensagens anteriores
+
+      const formData = new FormData(createRequestForm);
+      const data = {
+        request: {
+          user_id: parseInt(formData.get('user_id')),
+          request_type: formData.get('request_type'),
+          start_address: formData.get('start_address'),
+          destination_address: formData.get('destination_address'),
+          item_description: formData.get('item_description'),
+          estimated_value: parseFloat(formData.get('estimated_value'))
+          // request_time é definido no backend
+        }
+      };
+
+      try {
+        const response = await fetch('/requests', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json'
+            // Em um ambiente de produção real, você precisaria do X-CSRF-Token aqui
+            // 'X-CSRF-Token': document.querySelector('meta[name="csrf-token"]').getAttribute('content')
+          },
+          body: JSON.stringify(data)
+        });
+
+        const result = await response.json();
+
+        if (response.ok) {
+          createRequestForm.reset(); // Limpa o formulário
+          itemDescriptionField.style.display = 'none'; // Esconde descrição de itens
+          itemDescriptionInput.removeAttribute('required'); // Remove required
+          showMessage(createRequestMessage, 'Solicitação criada com sucesso!', 'success');
+        } else {
+          const errorMessage = result.errors ? result.errors.join(', ') : 'Erro desconhecido ao criar solicitação.';
+          showMessage(createRequestMessage, 'Erro: ' + errorMessage, 'error');
+        }
+      } catch (error) {
+        showMessage(createRequestMessage, 'Erro de conexão: ' + error.message, 'error');
+      }
+    });
+
+    // Consulta de solicitações por usuário
+    searchRequestsBtn.addEventListener('click', async () => {
+      clearMessage(queryRequestMessage); // Limpa mensagens anteriores
+      requestsUl.innerHTML = ''; // Limpa a lista de resultados anteriores
+      noRequestsFoundParagraph.style.display = 'none'; // Oculta a mensagem de "não encontrado"
+
+      const userId = queryUserIdInput.value;
+
+      if (!userId || parseInt(userId) <= 0) {
+        showMessage(queryRequestMessage, 'Por favor, informe um Identificador de Usuário válido (número maior que zero) para consultar.', 'error');
+        return;
+      }
+
+      try {
+        const response = await fetch(`/requests?user_id=${userId}`);
+        const requests = await response.json();
+
+        if (response.ok) {
+          if (requests.length > 0) {
+            requests.forEach(req => {
+              const li = document.createElement('li');
+              const requestTime = new Date(req.request_time).toLocaleString('pt-BR'); // Formata a data/hora
+
+              // CORREÇÃO PARA O ERRO "toFixed is not a function"
+              // Converte estimated_value para um número antes de usar toFixed()
+              const estimatedValueNum = parseFloat(req.estimated_value);
+              const formattedEstimatedValue = isNaN(estimatedValueNum) ? 'N/A' : estimatedValueNum.toFixed(2).replace('.', ',');
+
+              li.innerHTML = `
+                <strong>ID:</strong> ${req.id}<br>
+                <strong>Tipo:</strong> ${req.request_type === 'delivery' ? 'Entrega' : 'Corrida'}<br>
+                <strong>Usuário:</strong> ${req.user_id}<br>
+                <strong>Partida:</strong> ${req.start_address}<br>
+                <strong>Destino:</strong> ${req.destination_address}<br>
+                ${req.item_description ? `<strong>Itens:</strong> ${req.item_description}<br>` : ''}
+                <strong>Valor Estimado:</strong> R$ ${formattedEstimatedValue}<br>
+                <strong>Horário da Solicitação:</strong> ${requestTime}
+              `;
+              requestsUl.appendChild(li);
+            });
+          } else {
+            noRequestsFoundParagraph.style.display = 'block';
+          }
+        } else {
+          showMessage(queryRequestMessage, 'Erro ao consultar solicitações.', 'error');
+        }
+      } catch (error) {
+        showMessage(queryRequestMessage, 'Erro de conexão: ' + error.message, 'error');
+      }
+    });
+
+    // Inicializa o estado do campo de descrição de itens ao carregar a página
+    document.addEventListener('DOMContentLoaded', () => {
+      requestTypeSelect.dispatchEvent(new Event('change'));
+    });
+  </script>
+</body>
+</html>
